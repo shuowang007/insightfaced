@@ -174,7 +174,7 @@ total_epochs = 80*epoch_multi
 #checkpoint_config = dict(interval=1)
 checkpoint_config = dict(interval=80)
 log_config = dict(
-    interval=100,
+    interval=50,
     hooks=[
         dict(type='TextLoggerHook'),
         # dict(type='TensorboardLoggerHook')

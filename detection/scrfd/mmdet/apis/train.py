@@ -13,6 +13,42 @@ from mmdet.datasets import (build_dataloader, build_dataset,
 from mmdet.utils import get_root_logger
 
 
+class CPUModelWrapper(torch.nn.Module):
+    def __init__(self, module):
+        super().__init__()
+        self.module = module
+        self.CLASSES = module.CLASSES if hasattr(module, 'CLASSES') else None
+
+    def _unpack_data(self, data):
+        from mmcv.parallel import DataContainer
+        unpacked = {}
+        for key, value in data.items():
+            if isinstance(value, DataContainer):
+                unpacked[key] = value.data[0]
+            else:
+                unpacked[key] = value
+        return unpacked
+
+    def train_step(self, data, optimizer, **kwargs):
+        data = self._unpack_data(data)
+        losses = self.module(**data)
+        loss, log_vars = self.module._parse_losses(losses)
+        outputs = dict(
+            loss=loss, log_vars=log_vars, num_samples=len(data['img_metas']))
+        return outputs
+
+    def val_step(self, data, optimizer, **kwargs):
+        data = self._unpack_data(data)
+        losses = self.module(**data)
+        loss, log_vars = self.module._parse_losses(losses)
+        outputs = dict(
+            loss=loss, log_vars=log_vars, num_samples=len(data['img_metas']))
+        return outputs
+
+    def forward(self, *args, **kwargs):
+        return self.module(*args, **kwargs)
+
+
 def set_random_seed(seed, deterministic=False):
     """Set random seed.
 
@@ -62,8 +98,7 @@ def train_detector(model,
             ds,
             cfg.data.samples_per_gpu,
             cfg.data.workers_per_gpu,
-            # cfg.gpus will be ignored if distributed
-            len(cfg.gpu_ids),
+            max(len(cfg.gpu_ids), 1),
             dist=distributed,
             seed=cfg.seed) for ds in dataset
     ]
@@ -71,16 +106,17 @@ def train_detector(model,
     # put model on gpus
     if distributed:
         find_unused_parameters = cfg.get('find_unused_parameters', False)
-        # Sets the `find_unused_parameters` parameter in
-        # torch.nn.parallel.DistributedDataParallel
         model = MMDistributedDataParallel(
             model.cuda(),
             device_ids=[torch.cuda.current_device()],
             broadcast_buffers=False,
             find_unused_parameters=find_unused_parameters)
     else:
-        model = MMDataParallel(
-            model.cuda(cfg.gpu_ids[0]), device_ids=cfg.gpu_ids)
+        if torch.cuda.is_available() and len(cfg.gpu_ids) > 0:
+            model = MMDataParallel(
+                model.cuda(cfg.gpu_ids[0]), device_ids=cfg.gpu_ids)
+        else:
+            model = CPUModelWrapper(model)
 
     # build runner
     optimizer = build_optimizer(model, cfg.optimizer)

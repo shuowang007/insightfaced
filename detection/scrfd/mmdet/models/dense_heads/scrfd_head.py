@@ -557,7 +557,7 @@ class SCRFDHead(AnchorHead):
             loss_bbox = bbox_pred.sum() * 0
             loss_dfl = bbox_pred.sum() * 0
             loss_kps = kps_pred.sum() * 0
-            weight_targets = torch.tensor(0).cuda()
+            weight_targets = bbox_pred.new_tensor(0)
 
         loss_cls = self.loss_cls(
             cls_score, (labels, score),

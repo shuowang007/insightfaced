@@ -8,8 +8,8 @@ lr_config = dict(
     warmup_ratio=0.001,
     step=[55*lr_mult, 68*lr_mult])
 total_epochs = 80*lr_mult
-checkpoint_config = dict(interval=80)
-log_config = dict(interval=100, hooks=[dict(type='TextLoggerHook')])
+checkpoint_config = dict(interval=40)
+log_config = dict(interval=50, hooks=[dict(type='TextLoggerHook')])
 dist_params = dict(backend='nccl')
 log_level = 'INFO'
 load_from = None
@@ -215,4 +215,4 @@ test_cfg = dict(
     nms=dict(type='nms', iou_threshold=0.45),
     max_per_img=-1)
 epoch_multi = 1
-evaluation = dict(interval=80, metric='mAP')
+evaluation = dict(interval=40, metric='mAP')
